@@ -27,16 +27,45 @@ The only mention of simulation is in the Results, "Technostress main effects (H1
 ## Finding
 
 ```python
+import numpy as np
+
+N = 605                      # Wave-1 rows (employees)
+N2, K2 = 28, 37              # Wave-2 rows, columns V1..V37
+
+# (column, mean, sd, upper bound); lower bound is 1. Sheet order = draw order.
+ITEMS = (
+    [(f"T{i:02d}", 3.0, 1.0, 5) for i in range(1, 11)]        # technostress T01-T10
+    + [(f"IR{i:02d}", 3.5, 0.9, 5) for i in range(1, 7)]      # IR01-IR06
+    + [(f"SS{i:02d}", 4.0, 1.2, 7) for i in range(1, 5)]      # SS01-SS04, 7-point scale
+    + [(f"RO{i:02d}", 3.2, 1.0, 5) for i in range(1, 3)]      # RO01-RO02
+    + [(f"DL{i:02d}", 3.8, 0.8, 5) for i in range(1, 4)]      # DL01-DL03
+    + [(f"PSC{i:02d}", 3.5, 0.9, 5) for i in range(1, 5)]     # PSC01-PSC04
+)
+AGE_BANDS = ["18-24", "25-34", "35-44", "45-54", "55-64"]
+CHOICES = [  # (column, options, probabilities), in draw order after Age
+    ("Gender", ["Female", "Male", "Other"], [0.35, 0.60, 0.05]),
+    ("JobRole", ["Operator", "Technician", "Line Leader", "Engineer"], [0.40, 0.25, 0.20, 0.15]),
+    ("Tenure", ["<6 mo", "6–11 mo", "1–3 yr", "3–5 yr", ">5 yr"], [0.10, 0.15, 0.30, 0.25, 0.20]),
+    ("Shift", ["Day", "Evening", "Night", "Rotating"], [0.50, 0.15, 0.15, 0.20]),
+]
+
 np.random.seed(42)
-for col, mean, sd, hi in ITEMS:                       # T01..T10, IR01..IR06, SS01..SS04, RO01..RO02, DL01..DL03, PSC01..PSC04
-    x = np.random.normal(mean, sd, 605)               # 605 Wave-1 rows
-    item = np.clip(np.round(x), 1, hi)                # hi = 5, or 7 for SS01..SS04
-band = np.random.randint(0, 40, 605)                  # Age band, five bands cut from 40 integers
-for col in ("Gender", "JobRole", "Tenure", "Shift"):
-    np.random.choice(options[col], 605, p=P[col])     # p listed in replay.py
-np.random.randint(0, 7, 605)                          # CobotExposure, 0..6
-np.random.seed(42)
-np.random.randint(1, 6, (28, 37))                     # V1..V37, the 28 Wave-2 rows
+data = {}
+for col, mean, sd, hi in ITEMS:                               # 29 item columns, one block of 605 draws each
+    data[col] = np.clip(np.round(np.random.normal(mean, sd, N)), 1, hi)
+age_draw = np.random.randint(0, 40, N)                        # Age: 40 integers cut into five bands
+data["Age"] = [AGE_BANDS[(int(v) + 5) // 10] for v in age_draw]
+for col, options, p in CHOICES:                               # Gender, JobRole, Tenure, Shift
+    data[col] = list(np.random.choice(options, N, p=p))
+data["CobotExposure"] = np.random.randint(0, 7, N)            # CobotExposure, 0..6
+
+np.random.seed(42)                                            # reseeded for the Wave-2 block
+v_matrix = np.random.randint(1, 6, (N2, K2))                  # V1..V37 of the 28 Wave-2 rows
+for j in range(K2):
+    data[f"V{j + 1}"] = v_matrix[:, j]
+
+for col, vals in data.items():                                # print the generated columns
+    print(col, list(vals[:5]))
 ```
 
 - **Item columns, 17,545 of 17,545 cells.** Means and SDs are `T` 3.0 / 1.0, `IR` 3.5 / 0.9, `SS` 4.0 / 1.2, `RO` 3.2 / 1.0, `DL` 3.8 / 0.8, `PSC` 3.5 / 0.9. A draw outside the scale is held at its bound: 1 below, 5 above (7 for the four `SS` items). That happens for 229 cells.
